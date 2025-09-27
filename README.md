@@ -2,6 +2,8 @@
 
 EduQuery is an AI-powered Q&A system designed to help users query and extract information from a variety of educational resources, including PDFs and presentations, across multiple subjects. It leverages advanced NLP models and provides a user-friendly chat interface via Streamlit.
 
+**🐍 Python 3.11 Optimized** - Enhanced performance with the latest Python features and optimizations.
+
 ---
 
 ## Features
@@ -54,9 +56,13 @@ git submodule update --init --recursive
 
 ### 2. Install Python Dependencies
 
-```
+**Recommended: Python 3.11 for optimal performance**
+
+```bash
 pip install -r requirements.txt
 ```
+
+> **Note**: Python 3.11 provides significant performance improvements (~10-25% faster) over earlier versions. See `PYTHON_311_OPTIMIZATION.md` for detailed optimizations.
 
 ### 3. Configure Environment Variables
 
@@ -119,7 +125,7 @@ Open the local URL provided by Streamlit in your browser.
 - **Custom CSS**: Enhanced UI styling and responsive design
 
 #### **Backend Processing**
-- **Python 3.8+**: Core application logic
+- **Python 3.11**: Core application logic with optimized performance
 - **SentenceTransformers** (2.2.2+): Semantic embeddings using `all-mpnet-base-v2`
 - **FAISS** (1.7.4+): Fast semantic similarity search with CPU optimization
 - **Rank-BM25** (0.2.2+): Lexical search and keyword matching

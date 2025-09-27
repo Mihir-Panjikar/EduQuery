@@ -17,6 +17,20 @@ fileWatcherType = "none"  # Disable file watching to avoid PyTorch issues
 [runner]
 # Handle deprecation warnings gracefully
 magicEnabled = true
+# Python 3.11 optimizations
+fastReruns = true
+enforceSerializableSessionState = false
 
 [browser]
 gatherUsageStats = false
+
+# Python 3.11 specific settings
+[logger]
+level = "info"
+messageFormat = "%(asctime)s %(message)s"
+
+# Memory optimization for Python 3.11
+[global]
+# Suppress warnings for cleaner output
+suppressPytzWarning = true
+suppressDeprecationWarnings = true

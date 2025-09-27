@@ -1,31 +1,36 @@
+# Python 3.11 optimized dependencies
 # Core dependencies
-streamlit>=1.30.0
-python-dotenv>=1.0.0
-nltk>=3.8.1
-sentence-transformers>=2.2.2
-numpy>=1.26.0
-faiss-cpu>=1.7.4  # CPU version for cloud deployment
+streamlit>=1.30.0,<2.0.0
+python-dotenv>=1.0.0,<2.0.0
+nltk>=3.8.1,<4.0.0
+sentence-transformers>=2.2.2,<3.0.0
+numpy>=1.26.0,<2.0.0
+faiss-cpu>=1.7.4,<2.0.0
 
-# Document processing
-pdfplumber>=0.8.0
-python-docx>=1.0.0
-python-pptx>=0.6.21
-PyMuPDF>=1.23.0
-PyPDF2>=3.0.0
-Pillow>=9.0.0
+# Document processing (Python 3.11 compatible versions)
+pdfplumber>=0.8.0,<1.0.0
+python-docx>=1.0.0,<2.0.0
+python-pptx>=0.6.21,<1.0.0
+PyMuPDF>=1.23.0,<2.0.0
+PyPDF2>=3.0.0,<4.0.0
+Pillow>=9.0.0,<11.0.0
 
 # Text processing and retrieval
-rank-bm25>=0.2.2
+rank-bm25>=0.2.2,<1.0.0
 
 # Cloud LLM inference
-groq>=0.4.1
+groq>=0.4.1,<1.0.0
 
 # Logging
-logtail-python>=0.3.4
-
-# Database
-sqlite3
+logtail-python>=0.3.4,<1.0.0
 
 # Additional utilities
-requests>=2.28.0
-tqdm>=4.64.0
+requests>=2.28.0,<3.0.0
+tqdm>=4.64.0,<5.0.0
+
+# Development/Testing (optional)
+# pytest>=7.4.0,<8.0.0
+# black>=23.0.0,<24.0.0
+
+# Note: sqlite3 is built into Python 3.11 and should not be listed here
+# Python 3.11.13 is used in Streamlit Cloud environment

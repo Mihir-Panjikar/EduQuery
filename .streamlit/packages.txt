@@ -1,0 +1,16 @@
+# System packages for Streamlit Cloud deployment
+# These are installed using apt-get and may be needed for some dependencies
+
+# For PDF processing (PyMuPDF, pdfplumber)
+# libmupdf-dev
+
+# For image processing (Pillow)
+# libjpeg-dev
+# libpng-dev
+
+# For numerical processing (numpy, faiss)
+# libblas-dev
+# liblapack-dev
+
+# Most packages should work without additional system dependencies
+# Uncomment lines above only if you encounter specific installation issues
