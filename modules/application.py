@@ -1,5 +1,4 @@
 import os
-import logging
 from typing import List, Dict, Optional, Callable, Any
 from sentence_transformers import SentenceTransformer
 from .subject_processor import (
@@ -8,8 +7,10 @@ from .subject_processor import (
     get_answer_for_subject
 )
 from .synthesizer import synthesize_answer_with_llm
+from .logging_config import get_logger
+from .model_manager import load_embedding_model
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class EduQueryCore:
@@ -26,18 +27,25 @@ class EduQueryCore:
         os.makedirs(self.indices_folder, exist_ok=True)
 
     def load_model(self) -> bool:
-        """Loads the sentence transformer model onto the CPU."""
+        """
+        Loads the sentence transformer model with smart fallback handling.
+        Works for both local development (with submodules) and cloud deployment.
+        """
         if self.model:
             logger.info("Embedding model already loaded.")
             return True
+        
         try:
-            if not os.path.exists(self.model_path):
-                logger.error(f"Model path does not exist: {self.model_path}")
+            logger.info(f"Loading embedding model: {self.model_path}")
+            self.model = load_embedding_model(self.model_path)
+            
+            if self.model:
+                logger.info("Embedding model loaded successfully onto CPU.")
+                return True
+            else:
+                logger.error("Failed to load embedding model with all fallback strategies")
                 return False
-            logger.info(f"Loading embedding model from: {self.model_path}")
-            self.model = SentenceTransformer(self.model_path, device='cpu')
-            logger.info("Embedding model loaded successfully onto CPU.")
-            return True
+                
         except Exception as e:
             logger.error(f"Failed to load embedding model: {e}")
             self.model = None
@@ -72,7 +80,7 @@ class EduQueryCore:
         faiss_index_file = os.path.join(
             subject_indices_folder, "faiss_index.idx")
         chunks_file = os.path.join(subject_indices_folder, "chunks.json")
-        # bm25_file = os.path.join(subject_indices_folder, "bm25.json") # BM25 check optional
+        # BM25 file is optional - system works with FAISS only if BM25 is missing
         return os.path.exists(faiss_index_file) and os.path.exists(chunks_file)
 
     def initialize_knowledge_bases(self, progress_callback: Optional[Callable[[str, float], None]] = None) -> bool:

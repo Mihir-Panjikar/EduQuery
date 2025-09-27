@@ -1,16 +1,15 @@
 import os
-import logging
 from docx import Document
 from pptx import Presentation
 import fitz  # PyMuPDF
 import pytesseract  # Added for OCR
 from PIL import Image  # Added for image handling with OCR
 import io  # Added for image stream handling
-from typing import List, Optional, Union
+from typing import List
 from .simple_preprocess import preprocess_text
+from .logging_config import get_logger
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # Defined a threshold for minimum characters extracted by PyMuPDF to trigger OCR
 MIN_CHARS_FOR_NON_OCR = 100

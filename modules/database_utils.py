@@ -1,11 +1,11 @@
 import sqlite3
-import logging
 import json
 import uuid
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 from datetime import datetime
+from .logging_config import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 DB_FILE = "chat_history.db"
 
 # These functions are kept for backward compatibility

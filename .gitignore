@@ -1,4 +1,109 @@
-*__pycache__/
-*ipynb_checkpoints/
-*Notebook
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environments
 .env
+.venv
+env/
+venv/
+ENV/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb_checkpoints
+*Notebook
+
+# Streamlit
+.streamlit/secrets.toml
+
+# EduQuery specific - Data and Indices
+indices/
+*.db
+*.sqlite
+*.sqlite3
+
+# Models (can be large, will be downloaded automatically)
+models/*/
+
+# Generated Documentation (auto-generated, should not be committed)
+DEPLOYMENT_CHECKLIST.md
+DEPLOYMENT.md
+ADMIN_GUIDE.md
+AUTO_BUILD_IMPLEMENTATION.md
+COST_OPTIMIZATION.md
+ENHANCED_INDEX_MANAGEMENT.md
+LOCAL_TESTING_GUIDE.md
+STREAMLIT_CLOUD_DEPLOYMENT.md
+
+# Test and Demo Files
+test_*.py
+demo_*.py
+quick_test.py
+run_local.py
+
+# Logs
+*.log
+logs/
+log/
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+tmp/
+.cache/
+
+# IDE and Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+.sublime-*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# Linux
+*~
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual environments specific names
+myenv/
+eduquery-env/
+eduquery_env/
+
+# Database files
+*.db
+chat_history.db
+
+# Test and debug files
+*test*.py
+*debug*.py
+*diagnostic*.py
+*demo*.py
+*compare*.py
+
+BETTERSTACK_LOGGING*.md
+LOGGING_*.md

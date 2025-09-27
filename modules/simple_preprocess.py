@@ -1,16 +1,16 @@
 import re
 import nltk
 from nltk.tokenize import sent_tokenize
-import logging
 from typing import List
 from langchain.text_splitter import RecursiveCharacterTextSplitter
+from .logging_config import get_logger
 
 try:
     nltk.data.find('tokenizers/punkt')
 except LookupError:
     nltk.download('punkt')
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def remove_html_tags(text):

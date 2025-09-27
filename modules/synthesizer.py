@@ -1,34 +1,84 @@
 from typing import List, Dict, Optional, Any
 import os
-import logging
 import traceback
 import importlib.util
-import sys
+from .logging_config import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
-# Check if ollama is installed
-ollama_installed = importlib.util.find_spec("ollama") is not None
-if not ollama_installed:
-    logger.warning(
-        "Ollama package not installed. To use Ollama models, install with: pip install ollama")
+# Check if groq is installed
+groq_installed = importlib.util.find_spec("groq") is not None
+if not groq_installed:
+    logger.error("Groq package not installed. Install with: pip install groq")
+    raise ImportError("Groq package is required for this version")
 else:
-    import ollama
+    from groq import Groq
 
-# Add Ollama configuration
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")  # Default to llama3
-# Optional: Defaults to http://localhost:11434 if None
-OLLAMA_HOST = os.getenv("OLLAMA_HOST")
+def get_groq_config():
+    """Get Groq configuration from Streamlit secrets or environment variables."""
+    try:
+        # Try to import streamlit for secrets access (will only work in Streamlit context)
+        import streamlit as st
+        try:
+            api_key = st.secrets["general"]["GROQ_API_KEY"]
+            model = st.secrets["general"].get("GROQ_MODEL", "llama-3.1-8b-instant")
+            max_tokens = int(st.secrets["general"].get("GROQ_MAX_TOKENS", "300"))
+            temperature = float(st.secrets["general"].get("GROQ_TEMPERATURE", "0.1"))
+            return api_key, model, max_tokens, temperature
+        except (KeyError, FileNotFoundError):
+            # Fall back to environment variables
+            pass
+    except ImportError:
+        # Not in Streamlit context, use environment variables
+        pass
+    
+    # Default to environment variables with rate-limit optimized settings
+    api_key = os.getenv("GROQ_API_KEY")
+    model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+    max_tokens = int(os.getenv("GROQ_MAX_TOKENS", "300"))
+    temperature = float(os.getenv("GROQ_TEMPERATURE", "0.1"))
+    return api_key, model, max_tokens, temperature
 
 
-def synthesize_answer_with_llm(query: str, retrieved_chunks: List[Dict[str, Any]], model_name: str = "ollama") -> Optional[str]:
+def get_fallback_models():
+    """Get list of fallback models in order of preference (cost-optimized)."""
+    return [
+        {
+            "name": "llama-3.1-8b-instant",
+            "description": "Primary: Fastest and cheapest",
+            "max_tokens": 300,
+            "cost_per_1m_input": 0.05,
+            "cost_per_1m_output": 0.08
+        },
+        {
+            "name": "gemma2-9b-it", 
+            "description": "Fallback 1: Good balance of cost and performance",
+            "max_tokens": 300,
+            "cost_per_1m_input": 0.20,
+            "cost_per_1m_output": 0.20
+        },
+        {
+            "name": "mixtral-8x7b-32768",
+            "description": "Fallback 2: Larger context, higher cost",
+            "max_tokens": 300,
+            "cost_per_1m_input": 0.24,
+            "cost_per_1m_output": 0.24
+        }
+    ]
+
+# Groq configuration
+GROQ_API_KEY, GROQ_MODEL, GROQ_MAX_TOKENS, GROQ_TEMPERATURE = get_groq_config()
+FALLBACK_MODELS = get_fallback_models()
+
+
+def synthesize_answer_with_llm(query: str, retrieved_chunks: List[Dict[str, Any]], model_name: str = "groq") -> Optional[str]:
     """
-    Generates a synthesized answer using an Ollama LLM based on retrieved context.
+    Generates a synthesized answer using Groq LLM based on retrieved context.
 
     Args:
         query: The original user query.
         retrieved_chunks: A list of dictionaries, each containing 'text' and 'source'.
-        model_name: Identifier for the model (used to specify Ollama model).
+        model_name: Identifier for the model (kept for backward compatibility, always uses Groq).
 
     Returns:
         A synthesized answer string, or a specific error message string, or None if no context.
@@ -38,35 +88,53 @@ def synthesize_answer_with_llm(query: str, retrieved_chunks: List[Dict[str, Any]
         logger.warning("No chunks provided for synthesis.")
         return None  # Return None if no chunks, let the caller handle it
 
-    # Check if ollama is installed
-    if not ollama_installed:
-        error_msg = "Error: Ollama package not installed. Install with: pip install ollama"
-        logger.error(error_msg)
-        return error_msg
+    # Use Groq for synthesis
+    return _synthesize_with_groq(query, retrieved_chunks)
 
-    # --- Context preparation remains the same ---
+
+def _prepare_context(retrieved_chunks: List[Dict[str, Any]], max_chars: int = 8000) -> tuple[str, Dict[str, str]]:
+    """
+    Prepare context from retrieved chunks for LLM synthesis.
+    
+    Args:
+        retrieved_chunks: List of chunks with text and source information
+        max_chars: Maximum characters for context
+        
+    Returns:
+        Tuple of (context_string, source_mapping)
+    """
     context_parts = []
     source_mapping = {}
+    
     for i, chunk_data in enumerate(retrieved_chunks):
         source_id = f"Source [{i+1}]"
         chunk_text = chunk_data.get('text', '')
         # Limit chunk length for context window
-        # Keep chunk limit reasonable
         context_parts.append(f"{source_id}:\n{chunk_text[:1500]}")
         source_mapping[source_id] = chunk_data.get('source', 'Unknown')
 
     context_string = "\n\n".join(context_parts)
 
-    # Adjust overall context limit if necessary, Ollama models might have larger limits
-    MAX_CONTEXT_CHARS = 8000  # Adjust as needed for llama3
-    if len(context_string) > MAX_CONTEXT_CHARS:
-        context_string = context_string[:MAX_CONTEXT_CHARS] + \
-            "\n... [Context Truncated]"
-        logger.warning(
-            f"Context string truncated to {MAX_CONTEXT_CHARS} characters.")
+    # Adjust overall context limit if necessary
+    if len(context_string) > max_chars:
+        context_string = context_string[:max_chars] + "\n... [Context Truncated]"
+        logger.warning(f"Context string truncated to {max_chars} characters.")
+    
+    return context_string, source_mapping
 
-    # --- Prompt remains the same ---
-    prompt = f'''You are an AI assistant for the EduQuery college chatbot. Your primary goal is to provide a comprehensive and detailed answer to the user's query based *only* on the provided context paragraphs (labeled Source [1], Source [2], etc.). Do not use any external knowledge or information you might have.
+
+def _create_synthesis_prompt(query: str, context_string: str) -> str:
+    """
+    Create the synthesis prompt for LLM.
+    
+    Args:
+        query: User query
+        context_string: Prepared context
+        
+    Returns:
+        Formatted prompt string
+    """
+    return f'''You are an AI assistant for the EduQuery college chatbot. Your primary goal is to provide a comprehensive and detailed answer to the user's query based *only* on the provided context paragraphs (labeled Source [1], Source [2], etc.). Do not use any external knowledge or information you might have.
 
 User Query: "{query}"
 
@@ -87,78 +155,120 @@ Instructions:
 Answer:
 '''
 
-    # --- Calling Ollama ---
-    try:
-        logger.info(
-            f"Generating answer using Ollama model: {OLLAMA_MODEL} at host: {OLLAMA_HOST or 'default'}")
 
-        client_args = {}
-        if OLLAMA_HOST:
-            client_args['host'] = OLLAMA_HOST
-
-        client = ollama.Client(**client_args)
-
+def _make_groq_request_with_fallback(client, prompt):
+    """
+    Make Groq API request with fallback models if primary fails.
+    
+    Args:
+        client: Groq client instance
+        prompt: The prompt to send
+        
+    Returns:
+        API response object
+        
+    Raises:
+        Exception: If all models fail
+    """
+    # Start with configured primary model
+    models_to_try = [GROQ_MODEL] + [model["name"] for model in FALLBACK_MODELS if model["name"] != GROQ_MODEL]
+    
+    last_error = None
+    
+    for i, model_name in enumerate(models_to_try):
         try:
-            # First check if the model exists and Ollama is running
-            available_models = client.list()
-            model_found = any(
-                model['name'] == OLLAMA_MODEL for model in available_models.get('models', []))
+            logger.info(f"Attempting request with model: {model_name} (attempt {i+1}/{len(models_to_try)})")
+            
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=GROQ_TEMPERATURE,
+                max_tokens=GROQ_MAX_TOKENS,
+                top_p=0.9
+            )
+            
+            logger.info(f"✅ Success with model: {model_name}")
+            return response
+            
+        except Exception as e:
+            last_error = e
+            error_str = str(e).lower()
+            
+            # Check if it's a model-specific error that warrants trying fallback
+            if any(keyword in error_str for keyword in [
+                "model", "decommissioned", "not found", "unavailable", 
+                "invalid", "unsupported", "deprecated"
+            ]):
+                logger.warning(f"❌ Model {model_name} failed: {e}")
+                if i < len(models_to_try) - 1:  # Not the last model
+                    logger.info("🔄 Trying fallback model...")
+                    continue
+            else:
+                # Rate limit or other non-model error, don't try fallbacks
+                logger.error(f"Non-model error with {model_name}: {e}")
+                raise e
+    
+    # If we get here, all models failed
+    logger.error(f"All models failed. Last error: {last_error}")
+    raise Exception(f"All Groq models failed. Last error: {last_error}")
 
-            if not model_found:
-                logger.warning(
-                    f"Ollama model '{OLLAMA_MODEL}' not found. Will attempt to use it anyway.")
-        except Exception as check_e:
-            logger.warning(
-                f"Could not verify Ollama model availability: {check_e}")
-            # Continue anyway, the main call will fail with more details if there's an issue
 
-        response = client.chat(model=OLLAMA_MODEL, messages=[
-            {'role': 'user', 'content': prompt}
-        ])
+def _synthesize_with_groq(query: str, retrieved_chunks: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    Generate answer using Groq LLM with retrieved context and fallback models.
+    
+    Args:
+        query: User question
+        retrieved_chunks: List of relevant document chunks
+        
+    Returns:
+        Generated answer or error message
+    """
+    # Check if groq is available
+    if not groq_installed:
+        error_msg = "Error: Groq package not installed. Install with: pip install groq"
+        logger.error(error_msg)
+        return error_msg
+    
+    # Check if API key is provided
+    if not GROQ_API_KEY:
+        error_msg = "Error: GROQ_API_KEY environment variable not set"
+        logger.error(error_msg)
+        return error_msg
 
-        synthesized_answer = response['message']['content'].strip()
-
-        if not synthesized_answer:
-            logger.error("Ollama model generated an empty response.")
-            return "Error: Sorry, I couldn't generate a response at this time (empty Ollama response)."
-
-        # --- Source appending logic remains the same ---
-        no_answer_phrases = [
-            "provided context does not contain specific information",
-            "context does not contain sufficient information",
-            "insufficient information",
-            "cannot answer this query",
-            "information not found in the context"
-        ]
-        if not any(phrase in synthesized_answer.lower() for phrase in no_answer_phrases):
-            source_list = "\n\n**Sources:**\n" + \
-                "\n".join([f"* {sid}: {sname}" for sid,
-                          sname in source_mapping.items()])
-            final_answer = synthesized_answer + source_list
+    try:
+        # Prepare context from retrieved chunks
+        context_string, source_mapping = _prepare_context(retrieved_chunks)
+        
+        # Create synthesis prompt
+        prompt = _create_synthesis_prompt(query, context_string)
+        
+        # Initialize Groq client
+        client = Groq(api_key=GROQ_API_KEY)
+        
+        # Make request with fallback models
+        response = _make_groq_request_with_fallback(client, prompt)
+        
+        # Extract and return the generated text
+        if response and response.choices and len(response.choices) > 0:
+            content = response.choices[0].message.content
+            if content:
+                answer = content.strip()
+                logger.info("Answer synthesis completed successfully")
+                return answer
+            else:
+                logger.error("Empty content in response from Groq API")
+                return "Error: Empty content in response from Groq API"
         else:
-            # If the model explicitly says it can't answer, don't add sources
-            final_answer = synthesized_answer
-
-        logger.info("Successfully synthesized answer using Ollama model.")
-        return final_answer
-
-    except ollama.ResponseError as e:
-        logger.error(
-            f"Ollama API responded with an error: {e.status_code} - {e.error}")
-        logger.error(traceback.format_exc())
-        if e.status_code == 404:
-            return f"Error: Ollama model '{OLLAMA_MODEL}' not found. Make sure it's pulled (`ollama pull {OLLAMA_MODEL}`) and Ollama is running."
-        elif e.status_code == 408 or e.status_code == 504:
-            return f"Error: Request to Ollama timed out. The Ollama service may be overloaded or not responding."
-        elif e.status_code == 500:
-            return f"Error: Ollama server error. The model might be having issues processing this query."
-        return f"Error: An Ollama API error occurred ({e.status_code}). Please check if Ollama is running and accessible."
-    except ConnectionError as conn_e:
-        logger.error(f"Connection error to Ollama service: {conn_e}")
-        logger.error(traceback.format_exc())
-        return "Error: Could not connect to the Ollama service. Please ensure Ollama is running (`ollama serve`)."
+            logger.error("No valid response choices from Groq API")
+            return "Error: No valid response from Groq API"
+            
     except Exception as e:
-        logger.error(
-            f"An unexpected error occurred during Ollama synthesis: {e}")
-        logger.error(traceback.format_exc())
-        return "Error: An unexpected error occurred while generating the answer using Ollama."
+        error_msg = f"Error during synthesis: {str(e)}"
+        logger.error(f"Synthesis failed: {e}")
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        return error_msg
+
+

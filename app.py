@@ -1,28 +1,42 @@
 import streamlit as st
-import time
 import os
-import logging
-import uuid
 from datetime import datetime
 from dotenv import load_dotenv
 from modules.database_utils import (
-    initialize_database, save_chat, create_conversation, save_message,
-    fetch_conversations, fetch_conversation_messages, update_conversation_title,
-    delete_conversation, delete_all_conversations
+    initialize_database, create_conversation, save_message,
+    fetch_conversations, fetch_conversation_messages,
+    delete_all_conversations, delete_conversation, update_conversation_title
 )
 from modules.application import process_query
+from modules.data_manager import (
+    initialize_change_tracking, check_index_status, 
+    rebuild_subject_index
+)
+from modules.logging_config import init_app_logging
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# Initialize BetterStack logging
+logger = init_app_logging()
 
+# Load environment variables from .env file (for local development)
+# In Streamlit Cloud, use secrets.toml instead
 load_dotenv(dotenv_path=".env")
 
 # --- Database Initialization ---
 initialize_database()
 
-MODEL_PATH = str(os.getenv("MODEL_PATH"))
-DATA_FOLDER = str(os.getenv("DATA_FOLDER"))
-INDICES_FOLDER = str(os.getenv("INDICES_FOLDER", "indices"))
+# Configuration loading (works for both local development and Streamlit Cloud)
+def get_config_value(key: str, default: str = "") -> str:
+    """Get configuration value from Streamlit secrets or environment variables."""
+    try:
+        # Try Streamlit secrets first (for cloud deployment)
+        return st.secrets["general"][key]
+    except (KeyError, FileNotFoundError):
+        # Fall back to environment variables (for local development)
+        return os.getenv(key, default)
+
+MODEL_PATH = get_config_value("MODEL_PATH", "models/all-mpnet-base-v2")
+DATA_FOLDER = get_config_value("DATA_FOLDER", "./data")
+INDICES_FOLDER = get_config_value("INDICES_FOLDER", "./indices")
 
 # Ensure folders exist
 os.makedirs(DATA_FOLDER, exist_ok=True)
@@ -40,12 +54,100 @@ if "current_conversation_id" not in st.session_state:
 if "conversation_title" not in st.session_state:
     st.session_state.conversation_title = None
 
+# Configure page
 st.set_page_config(
-    page_title="EduQuery - College ChatBot",
-    page_icon="📚",
+    page_title="EduQuery - AI Educational Assistant",
+    page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# Apply dark mode CSS styling
+st.markdown("""
+<style>
+    /* Dark mode styling */
+    .stApp {
+        background-color: #0e1117;
+        color: #fafafa;
+    }
+    
+    /* Sidebar styling */
+    .css-1d391kg {
+        background-color: #262730;
+    }
+    
+    /* Chat message styling */
+    .stChatMessage {
+        background-color: #262730;
+        border-radius: 10px;
+        padding: 10px;
+        margin: 5px 0;
+    }
+    
+    /* Input field styling */
+    .stTextInput > div > div > input {
+        background-color: #262730;
+        color: #fafafa;
+        border: 1px solid #444;
+    }
+    
+    /* Button styling */
+    .stButton > button {
+        background-color: #00d4aa;
+        color: #0e1117;
+        border: none;
+        border-radius: 5px;
+        font-weight: bold;
+    }
+    
+    .stButton > button:hover {
+        background-color: #00b894;
+        color: #0e1117;
+    }
+    
+    /* Selectbox styling */
+    .stSelectbox > div > div {
+        background-color: #262730;
+    }
+    
+    /* Info/success/warning boxes */
+    .stAlert {
+        background-color: #262730;
+        border-left: 4px solid #00d4aa;
+    }
+    
+    /* Code blocks */
+    .stCodeBlock {
+        background-color: #1e1e2e;
+        border: 1px solid #444;
+    }
+    
+    /* Metrics styling */
+    .metric-container {
+        background-color: #262730;
+        padding: 10px;
+        border-radius: 5px;
+        border: 1px solid #444;
+    }
+    
+    /* Header styling */
+    h1, h2, h3 {
+        color: #00d4aa;
+    }
+    
+    /* File uploader styling */
+    .stFileUploader {
+        background-color: #262730;
+        border: 2px dashed #444;
+        border-radius: 5px;
+    }
+    
+    /* Progress bar styling */
+    .stProgress > div > div {
+        background-color: #00d4aa;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 st.markdown("""
 <style>
@@ -101,14 +203,101 @@ def check_missing_indices(subjects, indices_folder):
     return missing
 
 
+def auto_build_missing_indices(subjects, data_folder, indices_folder, model_path):
+    """
+    Automatically check and build missing indices on application startup.
+    Returns list of subjects that were processed and their results.
+    """
+    missing_subjects = []
+    build_results = {}
+    
+    # Check which subjects need indices
+    for subject in subjects:
+        index_status = check_index_status(subject)
+        if not index_status["exists"]:
+            missing_subjects.append(subject)
+    
+    if not missing_subjects:
+        logger.info("✅ All subject indices are available.")
+        return build_results
+    
+    logger.info(f"🔄 Found {len(missing_subjects)} subjects with missing indices: {missing_subjects}")
+    
+    # Initialize session state for progress tracking if needed
+    if "auto_build_progress" not in st.session_state:
+        st.session_state.auto_build_progress = {}
+    
+    # Build missing indices
+    for subject in missing_subjects:
+        logger.info(f"🔨 Building index for subject: {subject}")
+        try:
+            success = rebuild_subject_index(subject, data_folder, indices_folder, model_path)
+            build_results[subject] = {
+                "success": success,
+                "message": "Successfully built index" if success else "Failed to build index"
+            }
+            if success:
+                logger.info(f"✅ Successfully built index for {subject}")
+            else:
+                logger.error(f"❌ Failed to build index for {subject}")
+        except Exception as e:
+            build_results[subject] = {
+                "success": False,
+                "message": f"Error: {str(e)}"
+            }
+            logger.error(f"❌ Error building index for {subject}: {e}")
+    
+    return build_results
+
+
+def show_auto_build_status(build_results):
+    """
+    Show the status of automatic index building if any occurred.
+    """
+    if not build_results:
+        return
+    
+    st.info("🔄 **Automatic Index Building Results:**")
+    
+    success_count = sum(1 for result in build_results.values() if result["success"])
+    total_count = len(build_results)
+    
+    if success_count == total_count:
+        st.success(f"✅ Successfully built indices for {success_count} subjects!")
+    elif success_count > 0:
+        st.warning(f"⚠️ Built {success_count}/{total_count} indices successfully.")
+    else:
+        st.error(f"❌ Failed to build indices for all {total_count} subjects.")
+    
+    # Show details in expandable section
+    with st.expander("📋 View Details", expanded=False):
+        for subject, result in build_results.items():
+            if result["success"]:
+                st.success(f"✅ **{subject}**: {result['message']}")
+            else:
+                st.error(f"❌ **{subject}**: {result['message']}")
+
+
 def initialize_subject(subject, data_folder, indices_folder, model_path):
-    # Placeholder: Add the actual logic to build index for a subject
-    print(f"Initializing index for {subject}...")
-    # Simulate success/failure
+    """
+    Builds the index for a given subject using the actual application logic (EduQueryCore).
+    Returns True if successful, False otherwise.
+    """
     try:
-        # Call your actual index building function here
-        time.sleep(2)  # Simulate work
-        return True
+        from modules.application import EduQueryCore
+    except ImportError as e:
+        logger.error(f"Could not import EduQueryCore: {e}")
+        return False
+
+    try:
+        core = EduQueryCore(model_path, data_folder, indices_folder)
+        logger.info(f"Initializing index for {subject} using EduQueryCore...")
+        result = core.initialize_subject(subject)
+        if result:
+            logger.info(f"Successfully initialized index for {subject}.")
+        else:
+            logger.error(f"Failed to initialize index for {subject}.")
+        return result
     except Exception as e:
         logger.error(f"Failed to initialize {subject}: {e}")
         return False
@@ -137,10 +326,24 @@ def load_conversation(conversation_id):
         st.session_state.messages = messages
         st.session_state.current_conversation_id = conversation_id
 
-        # Find the conversation title from the currently displayed conversations
+        # Find the conversation title and subject from the currently displayed conversations
         for conv in st.session_state.get('conversations', []):
             if conv['id'] == conversation_id:
                 st.session_state.conversation_title = conv['title']
+                
+                # Automatically change subject configuration to match the conversation's subject
+                conversation_subject = conv.get('subject')
+                if conversation_subject:
+                    # Get available subjects to validate the conversation's subject still exists
+                    available_subjects = get_subjects(DATA_FOLDER)
+                    if conversation_subject in available_subjects:
+                        # Check if we're actually changing the subject
+                        if st.session_state.selected_subject != conversation_subject:
+                            st.session_state.selected_subject = conversation_subject
+                            st.session_state.subject_switched_notification = True
+                            logger.info(f"Switched to subject '{conversation_subject}' for conversation '{conv['title']}'")
+                    else:
+                        logger.warning(f"Subject '{conversation_subject}' from conversation no longer exists. Available subjects: {available_subjects}")
                 break
     else:
         st.session_state.messages = []
@@ -151,6 +354,25 @@ def load_conversation(conversation_id):
 subjects = get_subjects(DATA_FOLDER)
 if "selected_subject" not in st.session_state:
     st.session_state.selected_subject = subjects[0] if subjects else None
+
+# Initialize change tracking for the session
+initialize_change_tracking()
+
+# Automatic index building on startup
+# Check if auto-build is enabled (default: True)
+auto_build_enabled = get_config_value("AUTO_BUILD_INDICES", "true").lower() == "true"
+
+if subjects and auto_build_enabled and "auto_build_completed" not in st.session_state:
+    with st.spinner("🔄 Checking and building missing indices..."):
+        build_results = auto_build_missing_indices(subjects, DATA_FOLDER, INDICES_FOLDER, MODEL_PATH)
+        st.session_state.auto_build_completed = True
+        st.session_state.build_results = build_results
+        
+        # Show results if any building occurred
+        if build_results:
+            show_auto_build_status(build_results)
+elif not subjects:
+    st.warning("📂 No subjects found in data folder. Please add some educational content via the Admin Panel.")
 
 # --- UI Rendering ---
 
@@ -175,9 +397,11 @@ with st.sidebar:
         # Don't clear messages when subject changes, that will be handled by conversation management
         st.rerun()  # Rerun to update main page context if needed
 
-    st.markdown(
-        f"**Model:** {os.path.basename(MODEL_PATH) if MODEL_PATH else 'N/A'}")
-    st.markdown(f"**Data Folder:** {DATA_FOLDER}")
+    # Show notification if subject was auto-switched from conversation loading
+    if hasattr(st.session_state, 'subject_switched_notification') and st.session_state.subject_switched_notification:
+        st.info(f"ℹ️ Switched to **{st.session_state.selected_subject}** subject from conversation history")
+        # Clear the notification flag
+        st.session_state.subject_switched_notification = False
 
     # New Conversation button
     if st.button("New Conversation", key="new_conversation"):
@@ -185,22 +409,30 @@ with st.sidebar:
         st.rerun()
 
     st.markdown("---")
+    
     # --- Chat History Section ---
-    st.markdown("### Chat History")
+    # Create columns for the heading and clear button
+    hist_col1, hist_col2 = st.columns([3, 3])
+    
+    with hist_col1:
+        st.markdown("### Chat History")
+    
+    with hist_col2:
+        # Add button to clear all conversations (only show if there are conversations)
+        conversations = fetch_conversations()
+        if conversations:
+            if st.button("🗑️ Clear All", key="clear_all_convs", help="Clear all conversation history"):
+                delete_all_conversations()
+                st.session_state.current_conversation_id = None
+                st.session_state.messages = []
+                st.rerun()
 
-    # Fetch all conversations
-    conversations = fetch_conversations()
+    # Store conversations in session state
     st.session_state.conversations = conversations
 
     if not conversations:
         st.write("No conversations yet. Start a new one!")
     else:
-        # Add button to clear all conversations
-        if st.button("Clear All History", key="clear_all_convs"):
-            delete_all_conversations()
-            st.session_state.current_conversation_id = None
-            st.session_state.messages = []
-            st.rerun()
 
         # Display conversations
         for conv in conversations:
@@ -208,11 +440,21 @@ with st.sidebar:
             col1, col2 = st.columns([5, 1])
 
             with col1:
+                # Create display text with subject information
+                title_display = f"{conv['title'][:25]}..."
+                subject_info = f" [{conv.get('subject', 'Unknown')}]" if conv.get('subject') else ""
+                button_text = title_display + subject_info
+                
+                # Enhanced tooltip with subject switching information
+                tooltip_text = f"Click to load this conversation from {conv['created_at']}"
+                if conv.get('subject'):
+                    tooltip_text += f"\nWill switch to subject: {conv['subject']}"
+                
                 # Make the title clickable to load the conversation
                 if st.button(
-                    f"{conv['title'][:25]}...",
+                    button_text,
                     key=f"load_{conv['id']}",
-                    help=f"Click to load this conversation from {conv['created_at']}"
+                    help=tooltip_text
                 ):
                     load_conversation(conv['id'])
                     st.rerun()
@@ -236,11 +478,6 @@ with st.sidebar:
     semantic search to find the most relevant information.
     """)
 
-    st.markdown("---")
-    if st.button("Refresh Subjects & Check Indices"):
-        st.rerun()
-
-
 # --- Main Chat Interface ---
 
 # Show current conversation title or a placeholder
@@ -262,12 +499,26 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# Handle missing indices check
+# Handle missing indices check (after auto-build attempt)
 missing_indices = check_missing_indices(subjects, INDICES_FOLDER)
 
+# Only show manual initialization if auto-build didn't handle it
 if st.session_state.selected_subject in missing_indices:
-    st.warning(
-        f"Knowledge base for {st.session_state.selected_subject} not found.")
+    # Check if this subject failed auto-build
+    build_results = st.session_state.get("build_results", {})
+    auto_build_failed = (
+        st.session_state.selected_subject in build_results and 
+        not build_results[st.session_state.selected_subject]["success"]
+    )
+    
+    if auto_build_failed:
+        st.error(
+            f"⚠️ Automatic index building failed for {st.session_state.selected_subject}. "
+            "You can try manual initialization below.")
+    else:
+        st.warning(
+            f"Knowledge base for {st.session_state.selected_subject} not found.")
+    
     if st.button(f"Initialize {st.session_state.selected_subject} Knowledge Base"):
         with st.spinner(f"Building knowledge base for {st.session_state.selected_subject}..."):
             # Pass necessary paths to the initialization function
@@ -278,6 +529,10 @@ if st.session_state.selected_subject in missing_indices:
             else:
                 st.error(
                     f"❌ Failed to create {st.session_state.selected_subject} knowledge base.")
+
+# Show current conversation context
+if st.session_state.current_conversation_id and st.session_state.conversation_title:
+    st.markdown(f"**📝 Current Conversation:** {st.session_state.conversation_title} | **📚 Subject:** {st.session_state.selected_subject}")
 
 # Chat input
 if prompt := st.chat_input(f"Ask about {st.session_state.selected_subject}..."):
@@ -350,4 +605,4 @@ if prompt := st.chat_input(f"Ask about {st.session_state.selected_subject}..."):
 
 # Footer
 st.markdown("---")
-st.markdown("Made with ❤️ by Mihir Panjikar")
+st.markdown("Made By Mihir Panjikar")
