@@ -15,6 +15,14 @@ from modules.data_manager import (
     get_indices_folder, get_model_path, delete_subject_indices
 )
 
+# Configure admin page
+st.set_page_config(
+    page_title="Admin Panel - EduQuery",
+    page_icon="⚙️",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
 # Apply dark mode CSS styling for admin panel
 st.markdown("""
 <style>

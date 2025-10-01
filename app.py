@@ -54,12 +54,31 @@ if "current_conversation_id" not in st.session_state:
 if "conversation_title" not in st.session_state:
     st.session_state.conversation_title = None
 
-# Configure page
+# Configure page for optimal share previews
 st.set_page_config(
     page_title="EduQuery - AI Educational Assistant",
     page_icon="🎓",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
+    menu_items={
+        'Get Help': 'https://github.com/Mihir-Panjikar/EduQuery/issues',
+        'Report a bug': 'https://github.com/Mihir-Panjikar/EduQuery/issues/new',
+        'About': """
+        # EduQuery - AI Educational Assistant 🎓
+        
+        **AI-powered Q&A system for educational resources**
+        
+        Transform your educational materials into interactive knowledge bases with:
+        - 📚 Multi-subject document processing (PDF, DOCX, PPTX)
+        - 🧠 Advanced AI-powered question answering
+        - 🔍 Hybrid semantic + lexical search
+        - 💬 Interactive chat interface
+        
+        Built with Python 3.11, Streamlit, and powered by Groq LLM.
+        
+        **GitHub**: https://github.com/Mihir-Panjikar/EduQuery
+        """
+    }
 )
 
 # Apply dark mode CSS styling

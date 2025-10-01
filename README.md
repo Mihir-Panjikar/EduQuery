@@ -1,6 +1,8 @@
 # EduQuery
 
-EduQuery is an AI-powered Q&A system designed to help users query and extract information from a variety of educational resources, including PDFs and presentations, across multiple subjects. It leverages advanced NLP models and provides a user-friendly chat interface via Streamlit.
+🎓 **AI-powered educational assistant** that transforms PDFs, DOCX, and PPTX files into interactive Q&A systems.
+
+EduQuery is an intelligent question-answering system designed to help users query and extract information from educational resources across multiple subjects. It leverages advanced NLP models and provides a user-friendly chat interface via Streamlit.
 
 **🐍 Python 3.11 Optimized** - Enhanced performance with the latest Python features and optimizations.
 
@@ -19,6 +21,7 @@ EduQuery is an AI-powered Q&A system designed to help users query and extract in
 ### Technical Features
 - **Centralized Logging:** BetterStack integration for monitoring and debugging
 - **Cloud-Ready:** Optimized for Streamlit Cloud deployment with automatic fallbacks
+- **Social Media Ready:** Optimized share previews for Twitter, LinkedIn, Facebook, and more
 - **Cost-Optimized LLM:** 3-tier fallback system with Groq cloud inference
 - **Memory Efficient:** Dynamic model loading/unloading to minimize resource usage
 - **Admin Dashboard:** Built-in administration panel for system management
@@ -219,6 +222,7 @@ Open the local URL provided by Streamlit in your browser.
 - ✅ **Models auto-download** from HuggingFace Hub (2-3 min first startup)
 - 💰 **Recommended cloud model**: `all-MiniLM-L6-v2` (smaller, faster)
 - 🔧 **Smart fallbacks** handle model loading automatically
+- 📱 **Share previews**: Automatically optimized for social media sharing
 
 ### Cost Optimization
 
@@ -240,6 +244,17 @@ EduQuery includes a robust 3-tier fallback system:
 3. **Fallback 2**: `mixtral-8x7b-32768` - High-quality backup
 
 If the primary model fails (rate limits, maintenance, etc.), the system automatically tries the next available model. This ensures 99%+ uptime for your educational queries.
+
+### 📱 Social Media Sharing
+
+EduQuery is optimized for beautiful social media share previews:
+
+- **Title**: "EduQuery - AI Educational Assistant" 🎓
+- **Description**: "AI-powered educational assistant that transforms PDFs, DOCX, and PPTX files into interactive Q&A systems"
+- **Preview Image**: Auto-generated screenshot of your app
+- **Platforms**: Twitter, LinkedIn, Facebook, Discord, Slack, and more
+
+Perfect for sharing your educational AI assistant with colleagues and students!
 
 ---
 
